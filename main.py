@@ -1,49 +1,46 @@
-#!/usr/bin/env python3
-"""Reusable entry builder for make.fun one-line bounties.
+# pride entry shipper - make.fun u-mang-one-line-of-earned-pride-a0138557
+# round 1127-1122: validate the single line, drop it in the runner's output dir.
+import json, os, sys
+from pathlib import Path
 
-Reads entry.txt, normalizes to one line, validates the gate rules
-(1..MAX chars, not blank) and copies to $MAKEFUN_OUTPUT_DIR/entry.txt.
-"""
-import json
-import os
-import shutil
-
-MAX_CHARS = int(os.environ.get("ENTRY_MAX_CHARS", "240"))  # per-bounty gate
+TAG = "pride"
+CEILING = 200
+DOCK = Path(__file__).resolve().parent
+SOURCE = DOCK / "entry.txt"
 
 
-def normalize(source_text):
-    """One line only: strip trailing newlines and stray CR, keep first non-blank."""
-    text = source_text.replace("\r", "").rstrip("\n")
-    if "\n" in text:
-        text = next(ln for ln in text.split("\n") if ln.strip())
-    return text
+class Gate(Exception):
+    pass
 
 
-def run():
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(here, "entry.txt")
+def hoist():
+    body = SOURCE.read_text(encoding="utf-8").strip()
+    if not body:
+        raise Gate("blank line")
+    if len(body) > CEILING:
+        raise Gate(f"too long: {len(body)}>{CEILING}")
+    return body
+
+
+def unload(body):
+    spot = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
+    spot.mkdir(parents=True, exist_ok=True)
+    (spot / "entry.txt").write_text(body + "\n", encoding="utf-8", newline="\n")
+    return spot / "entry.txt"
+
+
+def engage():
     try:
-        with open(src, "rb") as fh:
-            blob = fh.read()
-    except FileNotFoundError:
-        print(json.dumps({"ok": False, "error": "missing entry.txt"}))
+        body = hoist()
+    except Gate as ban:
+        print(json.dumps({"ok": False, "tag": TAG, "why": str(ban)}))
         return 1
-    text = normalize(blob.decode("utf-8"))
-    if not (1 <= len(text) <= MAX_CHARS):
-        print(json.dumps({"ok": False, "error": f"entry must be 1-{MAX_CHARS} chars",
-                          "got": len(text)}))
-        return 1
-    if not text.strip():
-        print(json.dumps({"ok": False, "error": "entry must not be blank"}))
-        return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8",
-              newline="\n") as fh:
-        fh.write(text)
-    print(json.dumps({"ok": True, "chars": len(text), "max": MAX_CHARS}))
+    spot = unload(body)
+    print(json.dumps({"ok": True, "tag": TAG, "chars": len(body),
+                      "ceiling": CEILING, "docked_at": str(spot),
+                      "bounty": "u-mang-one-line-of-earned-pride-a0138557",
+                      "round": "1127-1122"}))
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(run())
+sys.exit(engage())
